@@ -13,6 +13,7 @@
 </head>
 <body>
 <main id="stage">
+  <div id="safe" aria-hidden="true"></div>
   <canvas id="cv" aria-label="線が漢字になるゲーム画面"></canvas>
 
   <div id="hud" hidden>
@@ -33,14 +34,18 @@
 
   <section id="result" hidden>
     <div class="card">
+      <div class="score">
       <p class="lead">最終成績</p>
       <p class="big"><b id="r-total">0</b><small>点</small></p>
       <div id="r-seals" aria-hidden="true"></div>
+      </div>
+      <div class="detail">
       <ul id="r-list"></ul>
       <p id="r-more"></p>
       <button id="b-share" class="main">結果を送る</button>
       <button id="b-again">もう一回</button>
       <p id="r-msg" role="status"></p>
+      </div>
     </div>
   </section>
 

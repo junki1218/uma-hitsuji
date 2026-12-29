@@ -51,12 +51,15 @@
   const POINT_SHEEP = 10; // 羊1頭
   const POINT_KG = [500, 5]; // 500kgごとに5点
   const POINT_LOST = -5; // まちがえて追い払った羊1頭
-  const EDGE = 24; // 画面端の「戻る」操作とぶつからないための余白
+  const BASE_AREA = 390 * 780; // ゲームの中の広さ。どの画面でもこの広さに縮めて遊ぶので、混み具合がそろう
+  let EDGE = 24; // 画面端の「戻る」操作とぶつからないための余白
 
   /* ---- 状態 ---- */
   const cv = $('cv');
   let g2 = cv.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let zoom = 1; // ゲームの中の1が、画面の何pxか
+  const uma = { x: 0, y: 0, size: 100 }; // 題名の「馬」の置き場所
   let W = 0, H = 0, unit = 90, top = 80, bottom = 60;
   let state = 'title'; // title / play / freeze / result
   let clock = 0; // 演出用の時計
@@ -81,18 +84,56 @@
   const phase = () => PHASES.find((p) => time < p.until);
 
   function resize() {
-    const r = $('stage').getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = r.width; H = r.height;
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-    g2.setTransform(dpr, 0, 0, dpr, 0, 0);
-    unit = clamp(Math.min(W * 0.235, H * 0.135), 62, 104);
-    paintPaper();
+    const stage = $('stage');
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    const oldW = W, oldH = H;
+    zoom = Math.sqrt((w * h) / BASE_AREA);
+    W = w / zoom; H = h / zoom;
+    // 大きな画面でも重くならないよう、描く点の数に上限をつける
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5e6 / (w * h)));
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    g2.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+    // 文字やボタン。小さい画面でも読める大きさを残す
+    const ui = clamp(zoom, 0.88, 2.4);
+    document.documentElement.style.fontSize = `${16 * ui}px`;
+    stage.classList.toggle('wide', w > h * 1.2);
+    stage.style.backgroundSize = `${320 * Math.max(1, zoom)}px`;
+    const safe = getComputedStyle($('safe'));
+    const inset = (side) => parseFloat(safe[`padding${side}`]) || 0;
+    top = (64 * ui + inset('Top')) / zoom + 14;
+    bottom = Math.min(60, H * 0.09) + inset('Bottom') / zoom;
+    EDGE = 24 + Math.max(inset('Left'), inset('Right')) / zoom;
+    unit = clamp(Math.min(W * 0.235, (H - top - bottom) * 0.3), 60, 100);
+    fitUma();
     for (const g of glyphs) {
-      if (g.type === 'uma') placeUma(g);
-      else if (g.mode !== 'fly') keepIn(g);
+      if (g.type === 'uma') { placeUma(g); continue; }
+      if (oldW) move(g, g.x * (W / oldW - 1), g.y * (H / oldH - 1));
+      if (g.mode !== 'fly') keepIn(g);
     }
+    if (oldW) for (const w of worms) shift(w, w.pts[0][0] * (W / oldW - 1), w.pts[0][1] * (H / oldH - 1));
+  }
+  // 画面の形が変わったとき（スマホを横にしたとき等）、線を形のまま動かす
+  function shift(w, dx, dy) { for (const p of w.pts) { p[0] += dx; p[1] += dy; } }
+  function move(g, dx, dy) { g.x += dx; g.y += dy; for (const w of g.list) shift(w, dx, dy); }
+
+  // 「馬」を、題名と説明にかからない広さいっぱいに置く
+  function fitUma() {
+    const title = $('title');
+    const hidden = title.hidden;
+    title.hidden = false;
+    const box = $('stage').getBoundingClientRect();
+    const head = title.querySelector('h1').getBoundingClientRect();
+    const how = title.querySelector('.how').getBoundingClientRect();
+    title.hidden = hidden;
+    const wide = $('stage').classList.contains('wide');
+    const x0 = EDGE, x1 = wide ? (how.left - box.left) / zoom : W - EDGE;
+    const y0 = wide ? H * 0.08 : (head.bottom - box.top) / zoom + 12;
+    const y1 = wide ? H * 0.92 : (how.top - box.top) / zoom - 12;
+    uma.x = (x0 + x1) / 2;
+    uma.y = (y0 + y1) / 2;
+    uma.size = Math.min((x1 - x0) * 0.85, (y1 - y0) * 0.86, 330);
   }
 
   // 和紙：細かいむらと繊維を1回だけ描いて背景にする
@@ -236,7 +277,7 @@
   const alphaOf = (g) => (g.alpha === undefined ? 1 : g.alpha);
   function sizeOf(g) {
     const a = artOf(g);
-    let s = g.type === 'uma' ? Math.min(W * 0.74, H * 0.42, 360) : unit * (a.size || TYPES[g.type].size);
+    let s = g.type === 'uma' ? uma.size : unit * (a.size || TYPES[g.type].size);
     if (!a.fixed) s *= g.scale;
     return Math.min(s, (W - EDGE * 2) / a.width);
   }
@@ -246,7 +287,7 @@
 
   const loadOf = (g) => (1 + 0.3 * g.eaten) * (g.rich ? RICH_LOAD : 1); // 引っぱりにくさ
 
-  function placeUma(g) { g.x = W / 2; g.y = H * 0.44; }
+  function placeUma(g) { g.x = uma.x; g.y = uma.y; }
 
   function makeGlyph(type, x, y, list) {
     return {
@@ -844,7 +885,7 @@
   }
   function local(e) {
     const r = cv.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
+    return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom];
   }
 
   cv.addEventListener('pointerdown', (e) => {
@@ -863,7 +904,7 @@
     const d = drags.get(e.pointerId);
     if (!d) return;
     [d.x, d.y] = local(e);
-    d.far = Math.max(d.far, Math.hypot(d.x - d.x0, d.y - d.y0));
+    d.far = Math.max(d.far, Math.hypot(d.x - d.x0, d.y - d.y0) * zoom);
     d.trail.push([e.timeStamp, d.x]);
     while (d.trail.length > 2 && e.timeStamp - d.trail[0][0] > 110) d.trail.shift();
     const heavy = 1 / loadOf(d.g); // 巨大なほど指についてこない
@@ -892,13 +933,14 @@
     drags.delete(e.pointerId);
     d.g.held = false;
     if (state !== 'play' || e.type === 'pointercancel') return;
-    const dx = d.x - d.x0, dy = d.y - d.y0;
+    // 指の動きは、画面の大きさによらず同じ感覚になるよう、画面上のpxで見る
+    const dx = (d.x - d.x0) * zoom, dy = (d.y - d.y0) * zoom;
     const [t0, px] = d.trail[0];
-    const v = ((d.x - px) / Math.max(16, e.timeStamp - t0)) * 1000;
+    const v = (((d.x - px) * zoom) / Math.max(16, e.timeStamp - t0)) * 1000;
     const load = loadOf(d.g);
     const sideways = Math.abs(dx) > Math.abs(dy) * 0.8;
     const fast = Math.abs(v) > Math.min(380 * load, 1300) && Math.abs(dx) > Math.min(26 * load, 80) && v * dx > 0;
-    const far = Math.abs(dx) > W * Math.min(0.3 * load, 0.45);
+    const far = Math.abs(dx) > Math.min(W * zoom, 420) * Math.min(0.3 * load, 0.45);
     const sheep = d.g.type === 'hitsuji';
     // 羊は、はっきり横に払ったときだけ追い払ったことにする。指が少しずれたタップは、つかまえたとみなす
     if (sideways && (fast || far) && !(sheep && Math.abs(dx) < 36)) sweep(d.g, Math.sign(dx), Math.abs(v) * 1.2);
@@ -978,7 +1020,7 @@
   function drawCoins() {
     for (const c of coins) {
       g2.save();
-      g2.globalAlpha = c.y < 74 ? 0.18 : 1; // 上の数字を隠さない
+      g2.globalAlpha = c.y < top - 6 ? 0.18 : 1; // 上の数字を隠さない
       g2.translate(c.x, c.y);
       g2.scale(c.s, c.s);
       g2.lineWidth = 2;
@@ -1166,8 +1208,10 @@
   }
   $('b-mute').addEventListener('click', () => { S.toggle(); muteIcon(); });
 
+  new ResizeObserver(resize).observe($('stage'));
   window.addEventListener('resize', resize);
   muteIcon();
+  paintPaper();
   resize();
   toTitle();
   for (let i = 0; i < 40; i++) step(0.03); // 最初から「馬」の形で見せる
@@ -1176,7 +1220,7 @@
   // 手元での検査用。公開先では使えない
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {
     window.__game = {
-      get s() { return { state, time, worms, glyphs, marks, score, W, H }; },
+      get s() { return { state, time, worms, glyphs, marks, score, W, H, zoom, unit, top, bottom, uma }; },
       run(sec) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); draw(); },
       start,
       catchSheep,
