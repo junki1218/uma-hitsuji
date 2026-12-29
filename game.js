@@ -12,12 +12,12 @@
   const KG_PER_STROKE = 10; // 線1画の重さ
   const TYPES = {
     uma: { strokes: 10 },
-    hitsuji: { strokes: 6, size: 1.0, line: 6.2 },
-    you: { strokes: 9, size: 1.0, line: 5.4, decoy: true },
-    han: { strokes: 5, size: 1.0, line: 6.2, decoy: true },
-    yen: { strokes: 5, size: 1.0, line: 6.2, decoy: true },
-    yamaguchi: { strokes: 6, size: 0.74, line: 5.6, enemy: true },
-    kameda: { strokes: 16, size: 0.92, line: 4.2, enemy: true },
+    hitsuji: { strokes: 6, size: 1.0, line: 7.6 },
+    you: { strokes: 9, size: 1.0, line: 6.4, decoy: true },
+    han: { strokes: 5, size: 1.0, line: 7.6, decoy: true },
+    yen: { strokes: 5, size: 1.0, line: 7.6, decoy: true },
+    yamaguchi: { strokes: 6, size: 0.74, line: 6.8, enemy: true },
+    kameda: { strokes: 16, size: 0.92, line: 4.1, enemy: true },
   };
   // p は [羊, 山口, 亀田] の出やすさ
   const PHASES = [
@@ -44,6 +44,10 @@
   const RICH = 5; // 「￥」でふえる山口の数
   const RICH_LOAD = 2; // その山口の引っぱりにくさ（倍）
   const MAX_EATEN = 3; // 羊をこの数だけ吸うと最大になり、顔に変わる
+  const FREE_LINE = 6.4; // 字になっていない線の太さ
+  const SAY_EVERY = 0.8; // 顔が「靴欲しい」と言う間隔（秒）
+  const SAY_SPEED = 230; // その文字が飛ぶ速さ
+  const SAY_SIZE = 42; // その文字の高さ
   const TAP_MOVE = 12; // 指がこれ以上動いたら、敵へのタップとみなさない
   const TAP_TIME = 0.35; // これ以上さわり続けたら、敵へのタップとみなさない（羊は、この時点でつかまる）
   const SPLIT = { yamaguchi: 2, kameda: 3 }; // さわると、山口がこの数にふえる
@@ -76,6 +80,7 @@
   let richQueue = []; // これから落ちてくる山口（残り秒数）
   let forced = []; // 次に必ずできる字
   let ink = INK;
+  let words = []; // 顔の口から飛んでいく「靴欲しい」
   const drags = new Map();
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -159,6 +164,51 @@
     $('stage').style.backgroundImage = `url(${c.toDataURL()})`;
   }
 
+  /* ---- 筆づかい ---- */
+  // 1画の「太さの変わり方」と「かすれ方」を、点ごとの数で持つ。画の向きと長さから決める
+  function brush(kind, weight, dryness) {
+    const wide = [], dry = [];
+    for (let i = 0; i < N; i++) {
+      const s = i / (N - 1);
+      const press = 0.5 * Math.exp(-((s / 0.11) ** 2)); // 起筆：筆を置いたところが太い
+      let v;
+      if (kind === 'dot') v = 0.45 + 0.95 * Math.sin(Math.PI * Math.min(1, s * 0.62)); // 点：細く入って、太く止める
+      else if (kind === 'sweep') v = 1.08 * (1 - s ** 2.4 * 0.9) + press; // 払い：先が細く抜ける
+      else if (kind === 'flare') v = 0.6 + 0.85 * Math.exp(-(((s - 0.76) / 0.2) ** 2)) - 0.45 * s ** 9 + press * 0.3; // 右払い
+      else if (kind === 'sketch') v = 1.05 - 0.5 * s ** 3 + press * 0.4; // 絵の線
+      else v = 0.8 + press + 0.5 * Math.exp(-(((s - 0.97) / 0.09) ** 2)); // 止め：中ほどが細く、終わりで押さえる
+      wide.push(v * weight);
+      dry.push(dryness * clamp((s - 0.38) / 0.3, 0, 1) * (kind === 'stop' ? clamp((1 - s) / 0.1, 0, 1) : 1));
+    }
+    return { wide, dry };
+  }
+  const FREE = brush('sweep', 1, 0.9);
+  const brushes = new Map();
+  function brushOf(st, sketch) {
+    let b = brushes.get(st);
+    if (b) return b;
+    let len = 0;
+    for (let i = 1; i < N; i++) len += Math.hypot(st[i][0] - st[i - 1][0], st[i][1] - st[i - 1][1]);
+    const dx = st[N - 1][0] - st[0][0], dy = st[N - 1][1] - st[0][1];
+    const ex = st[N - 1][0] - st[N - 3][0], ey = st[N - 1][1] - st[N - 3][1]; // 終わりぎわの向き
+    const dryness = clamp((len - 0.3) / 0.5, 0, 1);
+    if (sketch) b = brush('sketch', 1, dryness * 0.6);
+    else if (len < 0.27 && dx > 0) b = brush('dot', 1.1, 0);
+    else if (ey < -0.02 || (ex < -0.02 && ey > 0)) b = brush('sweep', 1.05, dryness); // はね・左払い
+    else if (dx > 0.15 && dy > 0.3 && ex > 0.02 && ey > 0.02) b = brush('flare', 1.1, dryness);
+    else if (Math.abs(dx) < 0.05 && len > 0.6) b = brush('sweep', 1.2, dryness); // 縦の長い線は、下へ抜く
+    else b = brush('stop', Math.abs(dy) < 0.05 ? 0.9 : 1.12, dryness); // 横は細め、縦は太め
+    brushes.set(st, b);
+    return b;
+  }
+  function wield(w, b, flip, f) {
+    for (let i = 0; i < N; i++) {
+      const at = flip ? N - 1 - i : i;
+      w.wide[i] += (b.wide[at] - w.wide[i]) * f;
+      w.dry[i] += (b.dry[at] - w.dry[i]) * f;
+    }
+  }
+
   /* ---- 線（ミミズ） ---- */
   function makeWorm(x, y, dir, len) {
     const pts = [];
@@ -171,7 +221,8 @@
   function newWorm(pts, dir, len) {
     return {
       pts, dir, len, rest: rnd(46, 76), seed: Math.random() * 100,
-      line: 4.4, boost: 0, tearing: false, flip: false,
+      line: FREE_LINE, boost: 0, tearing: false, flip: false,
+      wide: FREE.wide.slice(), dry: FREE.dry.slice(),
       fresh: 0.5, // ちぎれた直後は、すぐ隣の線とぶつかったことにしない
     };
   }
@@ -231,6 +282,8 @@
     const other = newWorm(p2, Math.atan2(p2[0][1] - p2[1][1], p2[0][0] - p2[1][0]), len);
     other.boost = 130;
     other.line = w.line;
+    other.wide = w.wide.slice();
+    other.dry = w.dry.slice();
     w.pts = p1;
     w.len = len;
     w.tearing = false;
@@ -401,10 +454,11 @@
     g.face += (goal - g.face) * (1 - Math.exp(-9 * dt));
     if (look.move) amp *= 0.55;
     const f = 1 - Math.exp(-k * dt);
-    const want = look.line ? look.line * (unit / 90) * (g.rich ? 1.3 : 1) : TYPES[g.type].line ? (g.rich ? 1.4 : 1) * TYPES[g.type].line * (1 + 0.28 * Math.min(g.eaten, MAX_EATEN)) * (unit / 90) * Math.max(1, g.grow) : size * 0.052;
+    const want = look.line ? look.line * (unit / 90) * (g.rich ? 1.3 : 1) : TYPES[g.type].line ? (g.rich ? 1.4 : 1) * TYPES[g.type].line * (1 + 0.28 * Math.min(g.eaten, MAX_EATEN)) * (unit / 90) * Math.max(1, g.grow) : size * 0.066;
     for (const w of g.list) {
       const s = st[w.slot];
       w.line += (want - w.line) * f;
+      wield(w, brushOf(s, !!look.line), w.flip, f);
       // 点のような短い線は、同じ揺れ幅だと潰れるので、長さに合わせて弱める
       const span = Math.hypot(s[N - 1][0] - s[0][0], s[N - 1][1] - s[0][1]) * size;
       const sway = amp * clamp(span / 55, 0.12, 1);
@@ -593,6 +647,23 @@
     }
   }
 
+  // 顔は「靴欲しい」と言い続ける。文字は口から出て、まっすぐ画面の外へ飛んでいく
+  function speak(g, dt) {
+    if (!g.shape.startsWith('face') || (g.mode !== 'done' && g.mode !== 'fly')) return;
+    g.say = (g.say === undefined ? 0.25 : g.say) - dt;
+    if (g.say > 0) return;
+    g.say += SAY_EVERY;
+    // 左右交互に、ななめの角度を変えながら
+    g.side = -(g.side || (g.x < W / 2 ? -1 : 1));
+    const a = rnd(-0.95, 0.95);
+    words.push({ x: g.x, y: g.y + K.MOUTH * sizeOf(g), vx: Math.cos(a) * g.side * SAY_SPEED, vy: Math.sin(a) * SAY_SPEED, age: 0 });
+  }
+  function stepWords(dt) {
+    for (const s of words) { s.age += dt; s.x += s.vx * dt; s.y += s.vy * dt; }
+    const hw = (SAY_SIZE * K.kutsu.width) / 2 + 6, hh = SAY_SIZE / 2 + 6;
+    words = words.filter((s) => s.x > -hw && s.x < W + hw && s.y > -hh && s.y < H + hh);
+  }
+
   // 重なった字どうしを、ゆっくり押し離す
   function separate(dt) {
     const f = 1 - Math.exp(-5 * dt);
@@ -650,7 +721,7 @@
 
   /* ---- 進行 ---- */
   function resetTraps() {
-    alert = null; sea = 0; seaMix = 0; money = 0; coins = []; richQueue = []; forced = [];
+    alert = null; sea = 0; seaMix = 0; money = 0; coins = []; richQueue = []; forced = []; words = [];
     $('hud').classList.remove('sea', 'halved');
   }
 
@@ -955,41 +1026,108 @@
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   /* ---- 描く ---- */
-  // 太さの変わる1本の線を、左右の輪郭をつないだ1つの面として塗る
+  // 筆の1本の線を、左右の輪郭をつないだ1つの面として塗る。かすれは、面に細い切れ目を入れて紙を見せる
   const L = Array.from({ length: N }, () => [0, 0]);
   const R = Array.from({ length: N }, () => [0, 0]);
+  const V = Array.from({ length: N }, () => [0, 0]); // 線に直角な向き×太さ
+  const HAIRS = [-0.52, -0.08, 0.4]; // 切れ目の位置（-1が左のふち、1が右のふち）
+  // 筆先の形。丸くせず、片側へかたむける
+  function tip(from, to, dx, dy) {
+    g2.bezierCurveTo(from[0] + dx * 1.7, from[1] + dy * 1.7, to[0] + dx * 0.5, to[1] + dy * 0.5, to[0], to[1]);
+  }
   function drawWorm(w) {
     const p = w.pts;
     const thin = w.tearing ? clamp((w.len - w.rest) / (150 - w.rest), 0, 1) : 0;
-    let r0 = 0, r1 = 0, a0 = 0, a1 = 0;
+    const span = Math.hypot(p[N - 1][0] - p[0][0], p[N - 1][1] - p[0][1]) + Math.hypot(p[N >> 1][0] - p[0][0], p[N >> 1][1] - p[0][1]);
+    const line = Math.min(w.line, span * 0.27); // 点のような短い線を、だんごにしない
+    const rough = 0.13 * clamp(span / (line * 12), 0, 1);
     for (let i = 0; i < N; i++) {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(N - 1, i + 1)];
-      const an = Math.atan2(b[1] - a[1], b[0] - a[0]);
       const s = i / (N - 1);
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const neck = 1 - thin * 0.75 * Math.exp(-((s - 0.5) ** 2) / 0.015);
-      const r = (w.line / 2) * (0.8 + 0.3 * Math.sin(Math.PI * s) + 0.15 * Math.sin(s * 8 - clock * 6 + w.seed * 7)) * neck;
-      const nx = -Math.sin(an) * r, ny = Math.cos(an) * r;
-      L[i][0] = p[i][0] + nx; L[i][1] = p[i][1] + ny;
-      R[i][0] = p[i][0] - nx; R[i][1] = p[i][1] - ny;
-      if (i === 0) { r0 = r; a0 = an; }
-      if (i === N - 1) { r1 = r; a1 = an; }
+      const beat = w.still ? 1 : 1 + 0.12 * Math.sin(s * 8 - clock * 6 + w.seed * 7);
+      const r = Math.max(0.35, (line / 2) * w.wide[i] * beat * neck);
+      const nx = (-(b[1] - a[1]) / d) * r, ny = ((b[0] - a[0]) / d) * r;
+      V[i][0] = nx; V[i][1] = ny;
+      // ふちの小さな乱れ。左右で変えて、毛筆らしくする
+      const e = 1 + rough * Math.sin(i * 2.4 + w.seed * 11), f = 1 + rough * Math.sin(i * 1.9 + w.seed * 17);
+      L[i][0] = p[i][0] + nx * e; L[i][1] = p[i][1] + ny * e;
+      R[i][0] = p[i][0] - nx * f; R[i][1] = p[i][1] - ny * f;
     }
+    const z = N - 1;
     g2.beginPath();
     g2.moveTo(L[0][0], L[0][1]);
-    for (let i = 1; i < N - 1; i++) g2.quadraticCurveTo(L[i][0], L[i][1], (L[i][0] + L[i + 1][0]) / 2, (L[i][1] + L[i + 1][1]) / 2);
-    g2.lineTo(L[N - 1][0], L[N - 1][1]);
-    g2.arc(p[N - 1][0], p[N - 1][1], r1, a1 + Math.PI / 2, a1 - Math.PI / 2, true);
-    for (let i = N - 2; i > 0; i--) g2.quadraticCurveTo(R[i][0], R[i][1], (R[i][0] + R[i - 1][0]) / 2, (R[i][1] + R[i - 1][1]) / 2);
+    for (let i = 1; i < z; i++) g2.quadraticCurveTo(L[i][0], L[i][1], (L[i][0] + L[i + 1][0]) / 2, (L[i][1] + L[i + 1][1]) / 2);
+    g2.lineTo(L[z][0], L[z][1]);
+    tip(L[z], R[z], V[z][1], -V[z][0]);
+    for (let i = z - 1; i > 0; i--) g2.quadraticCurveTo(R[i][0], R[i][1], (R[i][0] + R[i - 1][0]) / 2, (R[i][1] + R[i - 1][1]) / 2);
     g2.lineTo(R[0][0], R[0][1]);
-    g2.arc(p[0][0], p[0][1], r0, a0 - Math.PI / 2, a0 + Math.PI / 2, true);
+    tip(R[0], L[0], -V[0][1], V[0][0]);
+    for (let h = 0; h < HAIRS.length; h++) hair(w, h);
+    if (w.halo) g2.stroke();
     g2.fill();
   }
+  function hair(w, h) {
+    const p = w.pts, at = HAIRS[h];
+    // 切れ目ごとに、太いところと消えるところを変える
+    const gap = (i) => w.dry[i] * Math.max(0, 0.13 + 0.15 * Math.sin(i * (1.1 + h * 0.37) + w.seed * (5 + h * 3)));
+    const bend = (j, k, mid, side) => { // 角ばらないよう、次の点との中ほどまで曲線でつなぐ
+      const g = mid + side * gap(j), x = p[j][0] + V[j][0] * g, y = p[j][1] + V[j][1] * g;
+      const m = clamp(k, 0, N - 1), q = mid + side * gap(m);
+      g2.quadraticCurveTo(x, y, (x + p[m][0] + V[m][0] * q) / 2, (y + p[m][1] + V[m][1] * q) / 2);
+    };
+    let from = -1;
+    for (let i = 0; i <= N; i++) {
+      const open = i < N && gap(i) > 0.015;
+      if (open && from < 0) from = i;
+      if (open || from < 0) continue;
+      const a = Math.max(0, from - 1), b = Math.min(N - 1, i); // 両端は細く閉じる。輪郭と逆まわりに描くと穴になる
+      g2.moveTo(p[a][0] + V[a][0] * at, p[a][1] + V[a][1] * at);
+      for (let j = from; j < i; j++) bend(j, j + 1, at, -1);
+      g2.lineTo(p[b][0] + V[b][0] * at, p[b][1] + V[b][1] * at);
+      for (let j = i - 1; j >= from; j--) bend(j, j - 1, at, 1);
+      g2.closePath();
+      from = -1;
+    }
+  }
 
-  function strokeWord(type, s) {
-    for (const st of K[type].strokes) {
-      g2.beginPath();
-      st.forEach(([x, y], i) => (i ? g2.lineTo(x * s, y * s) : g2.moveTo(x * s, y * s)));
-      g2.stroke();
+  function strokeWord(type, s, line, halo) {
+    K[type].strokes.forEach((st, i) => {
+      const w = typeof line === 'function' ? line(i) : line;
+      const b = brushOf(st, false);
+      drawWorm({ pts: st.map(([x, y]) => [x * s, y * s]), line: w, wide: b.wide, dry: b.dry, seed: i * 1.7, still: true, halo });
+    });
+  }
+
+  // 「靴欲しい」は同じ絵を何度も使うので、墨と白の2枚だけ先に描いておく
+  const sayings = {};
+  function saying(color, edge) {
+    if (sayings[color]) return sayings[color];
+    const c = document.createElement('canvas');
+    const h = SAY_SIZE * 4;
+    c.width = Math.ceil(h * (K.kutsu.width + 0.16));
+    c.height = Math.ceil(h * 1.16);
+    const main = g2;
+    g2 = c.getContext('2d');
+    g2.translate(c.width / 2, c.height / 2);
+    g2.fillStyle = color;
+    // まわりを紙の色でふちどり、ほかの線と重なっても読めるようにする
+    const line = (i) => h * (i < 13 ? 0.066 : i < 24 ? 0.074 : 0.125); // 画の多い字は細く、かなは太く
+    g2.strokeStyle = edge;
+    g2.lineWidth = h * 0.17;
+    g2.lineJoin = 'round';
+    strokeWord('kutsu', h, line, true);
+    strokeWord('kutsu', h, line);
+    g2 = main;
+    return (sayings[color] = c);
+  }
+  function drawWords() {
+    if (!words.length) return;
+    const img = saying(...(seaMix > 0.5 ? ['#fff', '#0c4a70'] : [INK, '#f1eadb']));
+    for (const s of words) {
+      const k = (0.25 + 0.75 * Math.min(1, s.age / 0.3)) / 4; // 口から出るときは小さい
+      g2.drawImage(img, s.x - (img.width * k) / 2, s.y - (img.height * k) / 2, img.width * k, img.height * k);
     }
   }
 
@@ -1052,10 +1190,8 @@
     g2.save();
     g2.globalAlpha = Math.min(1, (1 - t) / 0.18);
     g2.translate(W / 2, H / 2);
-    g2.strokeStyle = '#fff';
-    g2.lineWidth = s * 0.085;
-    g2.lineCap = g2.lineJoin = 'round';
-    strokeWord(alert.type, s);
+    g2.fillStyle = '#fff';
+    strokeWord(alert.type, s, s * 0.1);
     g2.restore();
   }
 
@@ -1073,10 +1209,8 @@
     g2.moveTo(-h + r, -h);
     g2.arcTo(h, -h, h, h, r); g2.arcTo(h, h, -h, h, r); g2.arcTo(-h, h, -h, -h, r); g2.arcTo(-h, -h, h, -h, r);
     g2.fill();
-    g2.strokeStyle = '#fff';
-    g2.lineWidth = s * 0.075;
-    g2.lineCap = 'round';
-    strokeWord('hitsuji', s * 0.72);
+    g2.fillStyle = '#fff';
+    strokeWord('hitsuji', s * 0.72, s * 0.085);
     g2.restore();
   }
 
@@ -1111,6 +1245,7 @@
       g2.fillText(m.text, m.x, m.y - m.age * 34);
       g2.globalAlpha = 1;
     }
+    drawWords();
     // 飛んでくる羊は、いちばん手前に描く
     drawFlying();
     drawCoins();
@@ -1158,10 +1293,12 @@
         const w = worms[i];
         w.fresh -= dt;
         crawl(w, dt, state === 'play' && mating && w.fresh <= 0 ? nearestWorm(w) : null);
-        w.line += (4.4 * (unit / 90) - w.line) * (1 - Math.exp(-4 * dt));
+        w.line += (FREE_LINE * (unit / 90) - w.line) * (1 - Math.exp(-4 * dt));
+        wield(w, FREE, false, 1 - Math.exp(-4 * dt));
         if (w.tearing && w.len > 138) worms.push(tear(w));
       }
-      for (const g of glyphs) stepGlyph(g, dt);
+      for (const g of glyphs) { stepGlyph(g, dt); speak(g, dt); }
+      stepWords(dt);
       glyphs = glyphs.filter((g) => !g.dead);
       separate(dt);
     }
@@ -1220,7 +1357,7 @@
   // 手元での検査用。公開先では使えない
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {
     window.__game = {
-      get s() { return { state, time, worms, glyphs, marks, score, W, H, zoom, unit, top, bottom, uma }; },
+      get s() { return { state, time, worms, glyphs, marks, score, words, W, H, zoom, unit, top, bottom, uma }; },
       run(sec) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); draw(); },
       start,
       catchSheep,
