@@ -762,6 +762,7 @@
     time = 0; spawnIn = 0.9; tearIn = 0.5; dryFor = 0;
     state = 'play';
     $('title').hidden = true;
+    $('rules').hidden = true;
     $('hud').hidden = false;
     hud();
   }
@@ -1030,7 +1031,7 @@
   cv.addEventListener('pointerup', drop);
   cv.addEventListener('pointercancel', drop);
   // iPhone の拡大やスクロールを止める
-  $('stage').addEventListener('touchmove', (e) => { if (state !== 'result') e.preventDefault(); }, { passive: false });
+  $('stage').addEventListener('touchmove', (e) => { if (state !== 'result' && $('rules').hidden) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1346,6 +1347,9 @@
     }
   });
   $('b-again').addEventListener('click', toTitle);
+  $('b-rules').addEventListener('click', () => { $('rules').hidden = false; $('rules').scrollTop = 0; });
+  $('b-back').addEventListener('click', () => { $('rules').hidden = true; });
+  $('b-start').addEventListener('click', start);
 
   function muteIcon() {
     const m = S.isMuted();

@@ -25,10 +25,33 @@
   <section id="title">
     <h1>馬から羊へ</h1>
     <div class="how">
-      <p><span class="seal">羊</span>は、さわって つかまえる</p>
-      <p><b>山口</b>と<b>亀田</b>は、横に はらって 追い出す</p>
-      <p>にせもの（<b>洋</b>・<b>半</b>・<b>￥</b>）は、さわらない</p>
       <p class="go">馬に さわると 始まります</p>
+      <button id="b-rules">遊び方</button>
+    </div>
+  </section>
+
+  <section id="rules" aria-labelledby="rules-h" hidden>
+    <div class="card">
+      <h2 id="rules-h">遊び方</h2>
+      <p class="aim">60秒で、羊を たくさん つかまえる</p>
+      <dl>
+        <div>
+          <dt><span class="seal">羊</span></dt>
+          <dd><b>さわって つかまえる</b>1頭 10点<br>横に はらうと −5点</dd>
+        </div>
+        <div>
+          <dt>山口 <br>亀田</dt>
+          <dd><b>横に はらって 追い出す</b>500kgごとに 5点<br>軽く さわると、割れて ふえる</dd>
+        </div>
+        <div>
+          <dt class="fake">洋 半 ￥</dt>
+          <dd><b>にせもの。さわらない</b>さわると 罰。2秒 待てば 消える</dd>
+        </div>
+      </dl>
+      <div class="pick">
+        <button id="b-start" class="main">始める</button>
+        <button id="b-back">もどる</button>
+      </div>
     </div>
   </section>
 

@@ -69,10 +69,9 @@ html, body {
   text-indent: 0.22em;
 }
 .how { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); width: 100%; font-size: 1.0625rem; line-height: 2; padding: 0 1rem; }
-.how .seal { font-size: 0.9375rem; margin-right: 0.25rem; }
-.how .go { margin-top: 0.75rem; font-size: 1.1875rem; color: var(--red); font-weight: 700; }
+.how .go { font-size: 1.1875rem; color: var(--red); font-weight: 700; }
 
-#result {
+#result, #rules {
   position: absolute;
   inset: 0;
   display: flex;
@@ -123,9 +122,9 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .big b { font-size: 3.75rem; }
   #r-seals, #r-list { margin-bottom: 0.75rem; }
 }
-@media (prefers-reduced-motion: reduce) { #result { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #result, #rules { animation: none; } }
 /* 結果画面では、消音ボタンが「もう一回」と重ならないように隠す */
-#result:not([hidden]) ~ #b-mute { display: none; }
+#result:not([hidden]) ~ #b-mute, #rules:not([hidden]) ~ #b-mute { display: none; }
 /* 「洋」で海になっている間は、文字を白くする */
 #hud { transition: color 0.4s; }
 #hud.sea { color: #fff; }
@@ -154,7 +153,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* 横長の画面：題名は左に馬、右に説明。結果は左に点数、右に内訳 */
 .wide #title h1 { left: 46%; width: 54%; top: 12%; padding-right: env(safe-area-inset-right, 0px); }
 .wide .how { left: 46%; width: 54%; bottom: 14%; padding: 0 calc(env(safe-area-inset-right, 0px) + 0.5rem) 0 0; }
-.wide #result {
+.wide #result, .wide #rules {
   padding: 1rem calc(env(safe-area-inset-right, 0px) + 1.5rem) 1rem calc(env(safe-area-inset-left, 0px) + 1.5rem);
 }
 .wide .card { max-width: 44rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; align-items: center; }
@@ -163,3 +162,35 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .wide #r-seals .seal { font-size: 0.75rem; }
 .wide #r-more { margin-bottom: 0.5rem; }
 .wide .card button { min-height: max(44px, 3rem); margin-top: 0.5rem; }
+
+/* 遊び方：題名の画面から開く */
+#b-rules {
+  pointer-events: auto;
+  min-width: 10rem;
+  min-height: max(44px, 3rem);
+  margin-top: 0.75rem;
+  font: 600 1.125rem var(--mincho);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 0.375rem;
+}
+#b-rules:active { transform: translateY(1px); }
+#rules { background: var(--paper); animation: none; }
+#rules h2 { font-size: 1.625rem; font-weight: 600; letter-spacing: 0.2em; text-indent: 0.2em; }
+.aim { margin-top: 0.5rem; font-size: 1.0625rem; }
+#rules dl { margin: 1.25rem 0 1.5rem; text-align: left; border-top: 1px solid rgba(27, 24, 21, 0.25); }
+#rules dl div { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.75rem; align-items: center; padding: 0.875rem 0; border-bottom: 1px solid rgba(27, 24, 21, 0.25); }
+#rules dt { text-align: center; font-size: 1.375rem; font-weight: 700; line-height: 1.3; }
+#rules dt .seal { font-size: 1.75rem; }
+#rules dd { font-size: 0.9375rem; line-height: 1.65; }
+#rules dd b { display: block; font-size: 1.125rem; }
+.wide #rules .card { display: block; max-width: 46rem; }
+.wide #rules dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1.25rem; margin: 0.75rem 0; }
+.wide #rules dl div { grid-template-columns: 1fr; gap: 0.375rem; align-content: start; text-align: center; padding: 0.75rem 0; }
+.wide #rules dt { min-height: 2.75rem; line-height: 2.75rem; }
+.wide #rules dt br { display: none; }
+#rules dt.fake { font-size: 1.1875rem; white-space: nowrap; }
+.wide #rules dd { font-size: 0.875rem; }
+.wide #rules dd b { font-size: 1rem; }
+.wide .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
