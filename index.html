@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1eadb">
+<meta name="format-detection" content="telephone=no">
+<meta property="og:title" content="馬から羊へ">
+<meta property="og:description" content="60秒で、羊を何頭つかまえられるか。">
+<title>馬から羊へ</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='4' y='4' width='92' height='92' rx='12' fill='%23b8321f'/><g stroke='%23fff' stroke-width='7' stroke-linecap='round'><path d='M35 18l6 12M65 17l-7 13M26 34h48M30 50h40M20 66h60M50 34v50'/></g></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="cv" aria-label="線が漢字になるゲーム画面"></canvas>
+
+  <div id="hud" hidden>
+    <div class="hud-l"><span class="seal">羊</span><b id="h-count">0</b><small>頭</small></div>
+    <div class="hud-c" id="h-time">60</div>
+    <div class="hud-r"><b id="h-kg">0</b><small>kg</small></div>
+  </div>
+
+  <section id="title">
+    <h1>馬から羊へ</h1>
+    <div class="how">
+      <p><span class="seal">羊</span>は、さわって つかまえる</p>
+      <p><b>山口</b>と<b>亀田</b>は、横に はらって 追い出す</p>
+      <p>にせもの（<b>洋</b>・<b>半</b>・<b>￥</b>）は、さわらない</p>
+      <p class="go">馬に さわると 始まります</p>
+    </div>
+  </section>
+
+  <section id="result" hidden>
+    <div class="card">
+      <p class="lead">最終成績</p>
+      <p class="big"><b id="r-total">0</b><small>点</small></p>
+      <div id="r-seals" aria-hidden="true"></div>
+      <ul id="r-list"></ul>
+      <p id="r-more"></p>
+      <button id="b-share" class="main">結果を送る</button>
+      <button id="b-again">もう一回</button>
+      <p id="r-msg" role="status"></p>
+    </div>
+  </section>
+
+  <button id="b-mute" aria-label="音を消す"></button>
+</main>
+<script src="kanji.js"></script>
+<script src="sound.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
