@@ -9,15 +9,15 @@
 
   /* ---- 調整する数字はここに集める ---- */
   const ROUND = 60; // 秒
-  const KG_PER_STROKE = 10; // 線1画の重さ
+  const KG_SHEEP = 60; // 吸った羊1頭でふえる体重
   const TYPES = {
     uma: { strokes: 10 },
     hitsuji: { strokes: 6, size: 1.0, line: 7.6 },
     you: { strokes: 9, size: 1.0, line: 6.4, decoy: true },
     han: { strokes: 5, size: 1.0, line: 7.6, decoy: true },
     yen: { strokes: 5, size: 1.0, line: 7.6, decoy: true },
-    yamaguchi: { strokes: 6, size: 0.74, line: 6.8, enemy: true },
-    kameda: { strokes: 16, size: 0.92, line: 4.1, enemy: true },
+    yamaguchi: { strokes: 6, kg: 65, size: 0.74, line: 6.8, enemy: true },
+    kameda: { strokes: 16, kg: 70, size: 0.92, line: 4.1, enemy: true },
   };
   // p は [羊, 山口, 亀田] の出やすさ
   const PHASES = [
@@ -338,7 +338,7 @@
   }
   const halfW = (g) => (sizeOf(g) * artOf(g).width) / 2;
   const halfH = (g) => sizeOf(g) / 2;
-  const kgOf = (g) => (TYPES[g.type].strokes + g.eaten * TYPES.hitsuji.strokes) * KG_PER_STROKE;
+  const kgOf = (g) => TYPES[g.type].kg + g.eaten * KG_SHEEP;
 
   const loadOf = (g) => (1 + 0.3 * g.eaten) * (g.rich ? RICH_LOAD : 1); // 引っぱりにくさ
 
