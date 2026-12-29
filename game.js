@@ -35,7 +35,7 @@
   const DECOY_FROM = 9; // 偽物（洋・半・￥）が出始める秒数
   const DECOY_RATE = 0.16; // 字ができるとき、偽物になる割合
   const DECOY_MAX = 2; // 同時に出る偽物の数
-  const DECOY_STAY = 4.5; // さわられない偽物が、線にほどけるまでの秒数
+  const DECOY_STAY = 2; // さわられない偽物が、自分から壊れるまでの秒数
   const ALERT = 1.15; // 赤い警告の秒数
   const BLINKS = 3; // その間に点滅する回数。光過敏を避けるため、1秒に3回未満を守る
   const SEA = 8; // 「洋」で海になっている秒数
@@ -43,7 +43,8 @@
   const MONEY = 5; // 「￥」でお金がふる秒数
   const RICH = 5; // 「￥」でふえる山口の数
   const RICH_LOAD = 2; // その山口の引っぱりにくさ（倍）
-  const MAX_EATEN = 3; // 羊をこの数だけ吸うと最大になり、顔に変わる
+  const MAX_EATEN = 2; // 羊をこの数だけ吸うと最大になり、顔に変わる
+  const FACE_EASY = 25; // この秒数を過ぎたら、1頭吸うだけで顔に変わる（うまい人の画面にも出るように）
   const FREE_LINE = 6.4; // 字になっていない線の太さ
   const SAY_EVERY = 0.8; // 顔が「靴欲しい」と言う間隔（秒）
   const SAY_SPEED = 230; // その文字が飛ぶ速さ
@@ -86,6 +87,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const isGiant = (g) => g.eaten >= (time >= FACE_EASY ? 1 : MAX_EATEN);
   const phase = () => PHASES.find((p) => time < p.until);
 
   function resize() {
@@ -309,7 +311,7 @@
   // いまの姿：ふだんは字。海の亀田は亀、最大まで育った敵は顔
   function shapeOf(g) {
     if (g.type === 'kameda' && sea > 0) return 'turtle';
-    if (TYPES[g.type].enemy && g.eaten >= MAX_EATEN) return g.type === 'kameda' ? 'faceKameda' : 'faceYamaguchi';
+    if (TYPES[g.type].enemy && isGiant(g)) return g.type === 'kameda' ? 'faceKameda' : 'faceYamaguchi';
     return g.type;
   }
   const artOf = (g) => K[g.shape || g.type];
@@ -454,7 +456,7 @@
     g.face += (goal - g.face) * (1 - Math.exp(-9 * dt));
     if (look.move) amp *= 0.55;
     const f = 1 - Math.exp(-k * dt);
-    const want = look.line ? look.line * (unit / 90) * (g.rich ? 1.3 : 1) : TYPES[g.type].line ? (g.rich ? 1.4 : 1) * TYPES[g.type].line * (1 + 0.28 * Math.min(g.eaten, MAX_EATEN)) * (unit / 90) * Math.max(1, g.grow) : size * 0.066;
+    const want = look.line ? look.line * (unit / 90) * (g.rich ? 1.3 : 1) : TYPES[g.type].line ? (g.rich ? 1.4 : 1) * TYPES[g.type].line * (1 + 0.42 * Math.min(g.eaten, MAX_EATEN)) * (unit / 90) * Math.max(1, g.grow) : size * 0.066;
     for (const w of g.list) {
       const s = st[w.slot];
       w.line += (want - w.line) * f;
@@ -529,7 +531,7 @@
   function stepGlyph(g, dt) {
     g.age += dt;
     g.pop = Math.max(0, g.pop - dt * 5);
-    const wantScale = 1 + Math.min(g.eaten, MAX_EATEN) * 0.34;
+    const wantScale = 1 + Math.min(g.eaten, MAX_EATEN) * 0.5;
     g.scale += (wantScale - g.scale) * (1 - Math.exp(-8 * dt));
 
     if (g.type === 'uma') {
@@ -596,7 +598,14 @@
         }
         keepIn(g);
         // だれにも追いつかれないまま時間がたつと、また線にほどける
-        if (g.age > g.wait) { release(g, 120); return; }
+        if (g.age > g.wait) {
+          if (TYPES[g.type].decoy) { // 偽物は、はじけて壊れる
+            marks.push({ kind: 'crash', x: g.x, y: g.y, age: 0, rot: rnd(0, 6), big: true });
+            S.play('crack');
+            release(g, 420);
+          } else release(g, 120);
+          return;
+        }
       }
       pullToShape(g, dt, lerp(g.held ? 26 : 20, 5, g.morph), amp + g.morph * 5);
       return;
@@ -934,7 +943,7 @@
     const kg = kgOf(g);
     score.kg += kg;
     score[g.type]++;
-    if (g.eaten >= MAX_EATEN) score.giant++; // 顔になったものだけを巨大化と数える
+    if (isGiant(g)) score.giant++; // 顔になったものだけを巨大化と数える
     marks.push({ kind: 'kg', x: dir > 0 ? W - 62 : 62, y: g.y, age: 0, text: `${kg}kg`, big: g.eaten > 0 });
     S.play('sweep', g.eaten > 0);
     hud();
@@ -1231,9 +1240,9 @@
         if (t >= 1) continue;
         g2.fillStyle = ink;
         for (let i = 0; i < 7; i++) {
-          const a = m.rot + i * 0.9 + (i % 3) * 0.2, d = 8 + 30 * Math.sqrt(t) * (0.7 + (i % 3) * 0.25);
+          const a = m.rot + i * 0.9 + (i % 3) * 0.2, d = 8 + (m.big ? 80 : 30) * Math.sqrt(t) * (0.7 + (i % 3) * 0.25);
           g2.beginPath();
-          g2.arc(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, 3.4 * (1 - t), 0, 7);
+          g2.arc(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, (m.big ? 6 : 3.4) * (1 - t), 0, 7);
           g2.fill();
         }
         continue;
